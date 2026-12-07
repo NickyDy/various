@@ -311,7 +311,65 @@ b <- hipc %>%
   geom_point(aes(as.Date(a), b), data = seg, size = 3, color = "red")
 
 a / b
-#---------------------------------------------------
+#-------------------------------------------------------------------------------------
+births_sex_obshtina <- read_delim("~/Downloads/births_sex_obshtina.csv", col_names = F, na = "-")
+
+births_sex_obshtina_n <- births_sex_obshtina %>%
+  slice(-c(1:1)) %>% 
+  rownames_to_column() %>%
+  pivot_longer(-rowname) %>%
+  pivot_wider(names_from = rowname, values_from = value) %>%
+  unite("united", 2:3, sep = "_") %>%
+  rownames_to_column() %>%
+  pivot_longer(-rowname) %>%
+  pivot_wider(names_from = rowname, values_from = value) %>%
+  select(!name) %>%
+  slice(-c(1:1)) %>%
+  mutate(`1` = str_replace(`1`, "_", "obshtina")) %>%
+  janitor::row_to_names(row_number = 1) %>%
+  pivot_longer(2:79, names_to = "name", values_to = "pop") %>% 
+  separate(name, c("year", "sex"), sep = "_") %>%
+  mutate(pop = parse_number(pop))
+
+write_parquet(births_sex_obshtina_n, "shiny/demography/births_sex_obshtina.parquet")
+#---------------------------------------------------------------------------------------------
+live_births_sett <- read_delim("~/Downloads/report_1795676069395.csv", col_names = F, na = "-")
+
+live_births_sett_n <- live_births_sett %>%
+  slice(-c(1:1, 3:3)) %>% 
+  # rownames_to_column() %>%
+  # pivot_longer(-rowname) %>%
+  # pivot_wider(names_from = rowname, values_from = value) %>%
+  # unite("united", 2:3, sep = "_") %>%
+  # rownames_to_column() %>%
+  # pivot_longer(-rowname) %>%
+  # pivot_wider(names_from = rowname, values_from = value) %>%
+  # select(!name) %>%
+  # slice(-c(1:1)) %>%
+  #mutate(`1` = str_replace(`1`, "_", "location")) %>%
+  janitor::row_to_names(row_number = 1) %>%
+  select(location = 1, everything()) %>%
+  filter(!str_detect(location, "^BG\\d+")) %>% 
+  mutate(oblast = case_when(str_detect(location, "^[:upper:]{3}\\s|^BG\\sОбщо") ~ location),
+         obshtina = case_when(str_detect(location, "^[:upper:]{3}\\d{2}|^BG\\sОбщо") ~ location), 
+         .before = everything()) %>% 
+  fill(oblast) %>% fill(obshtina) %>% fill(obshtina, .direction = "up") %>% 
+  filter(!str_detect(location, "^[:upper:]{3}\\s"), 
+         !str_detect(location, "^[:upper:]{3}\\d{2}")) %>% 
+  mutate(oblast = str_replace(oblast, "^[:upper:]{3}\\s|^BG\\s", ""),
+         obshtina = str_replace(obshtina, "^[:upper:]{3}\\d{2}\\s|^BG\\s", ""),
+         location = str_replace(location, "^BG\\s|^\\d{5}\\s", "")) %>%
+  mutate(obshtina = case_when(
+    oblast == "Русе" & obshtina == "Бяла" ~ "Бяла (Русенско)",
+    oblast == "Варна" & obshtina == "Бяла" ~ "Бяла (Варненско)", .default = obshtina)) %>% 
+  pivot_longer(4:14, names_to = "year", values_to = "pop") %>% 
+  #separate(name, c("year", "sex"), sep = "_") %>%
+  mutate(pop = as.numeric(pop))
+  
+live_births_sett_n %>% count(oblast, obshtina) %>% view
+
+write_parquet(live_births_sett_n, "shiny/demography/live_births_sett.parquet")
+#-------------------------------------------------------------------------------------
 loc_sex <- read_delim("~/Downloads/report_1784012773408.csv", col_names = F, na = "-")
 
 loc_sex_n <- loc_sex %>%
